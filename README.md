@@ -16,14 +16,40 @@ pip install -r requirements.txt
 
 ## Lancement
 
+Serveur de saisie (obligatoire) :
 ```bash
-uvicorn main:app --host 0.0.0.0 --port 8000
+uv run uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-- Sur l'ordinateur qui héberge le serveur : http://localhost:8000
-- Depuis le téléphone (même réseau wifi) : `http://<IP_LOCALE_DE_L_ORDI>:8000`
-  (trouver l'IP locale avec `ipconfig` sous Windows ou `ip a` / `ifconfig`
-  sous Linux/Mac — cherche une adresse du type `192.168.x.x`).
+Tableau de bord de consultation en lecture seule (optionnel, autre port,
+peut tourner en même temps que le serveur de saisie — deux terminaux) :
+```bash
+uv run uvicorn viewer:app --host 0.0.0.0 --port 8001
+```
+
+- Saisie : http://<IP_LOCALE_DE_L_ORDI>:8000
+- Consultation : http://<IP_LOCALE_DE_L_ORDI>:8001
+
+Le tableau de bord ne modifie jamais la base : il ne fait que la lire, se
+rafraîchit automatiquement toutes les 30 secondes, et peut être laissé
+ouvert en permanence (par exemple sur une tablette) pendant que la saisie
+se fait ailleurs.
+
+### Regroupement en "état des lieux" (EDL)
+
+Le tableau de bord propose une case "Dernier état des lieux uniquement" :
+un EDL correspond à une série de saisies faites à moins d'1h d'écart les
+unes des autres ; un écart plus grand marque le début d'un nouvel EDL. Ce
+regroupement est calculé automatiquement à partir des horodatages, pas
+besoin de le renseigner à la saisie.
+
+### Code couleur des lignes
+
+- **Rouge** : la DLC de la ligne correspond à la date du jour.
+- **Orange** : la DLC de la ligne correspond au lendemain.
+
+(Calculé côté navigateur à partir de la date locale de l'appareil qui
+consulte le tableau de bord.)
 
 Aucune connexion internet n'est nécessaire : tout tourne en local sur le
 réseau wifi, y compris les polices et le style de la page.

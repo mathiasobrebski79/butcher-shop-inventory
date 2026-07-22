@@ -1,0 +1,2 @@
+bash
+> sqlite3 -header -csv fridge.db "SELECT * FROM items;" > export.csv

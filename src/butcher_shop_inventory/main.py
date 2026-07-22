@@ -1,31 +1,35 @@
-import os
+import csv
+import io
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.responses import HTMLResponse, FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, field_validator
-from contextlib import asynccontextmanager
 
 import butcher_shop_inventory.database as db
 
 from butcher_shop_inventory.settings import ROOT_DIR
 
+# Si tu as intégré ce fichier dans un package (ex: src/butcher_shop_inventory/main.py
+# avec un __init__.py à côté), remplace la ligne ci-dessus par :
+#   from . import database as db
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    db.init_db()
+    db.init_db()   # exécuté une fois au démarrage
     yield
+    # ici, du code de nettoyage à l'arrêt si besoin un jour (rien pour l'instant)
+
 
 app = FastAPI(title="État des lieux du frigo", lifespan=lifespan)
 
-STATIC_DIR = os.path.join(
-    ROOT_DIR,
-    "static"
-    )
+BASE_DIR = Path(__file__).parent
+app.mount("/static", StaticFiles(directory=ROOT_DIR / "static"), name="static")
 
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 class ItemIn(BaseModel):
     type_produit: str
@@ -73,3 +77,26 @@ def create_item(item: ItemIn):
 @app.get("/api/items")
 def get_items(limit: int = 100):
     return db.list_items(limit=limit)
+
+
+@app.get("/api/items/export")
+def export_items_csv():
+    items = db.list_items(limit=1_000_000)
+    columns = [
+        "id", "horodatage", "type_produit", "denomination",
+        "numero_lot", "date_entree", "dlc", "quantite", "commentaire",
+    ]
+
+    output = io.StringIO()
+    output.write("\ufeff")  # BOM UTF-8 pour qu'Excel affiche correctement les accents
+    writer = csv.writer(output, delimiter=";")  # ';' : plus pratique qu'une virgule pour Excel en France
+    writer.writerow(columns)
+    for it in items:
+        writer.writerow([it.get(c) if it.get(c) not in (None, "") else "" for c in columns])
+
+    output.seek(0)
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=frigo_export.csv"},
+    )

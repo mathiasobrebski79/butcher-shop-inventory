@@ -1,9 +1,11 @@
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from contextlib import contextmanager
 
-DB_PATH = Path(__file__).parent / "fridge.db"
+from butcher_shop_inventory.settings import DATA_DIR
+
+DB_PATH =  DATA_DIR / "fridge.db"
 
 TYPES_PRODUIT = [
     "PAD (prêt à découper, sous vide)",
@@ -82,3 +84,37 @@ def list_items(limit: int = 100) -> list:
             "SELECT * FROM items ORDER BY id DESC LIMIT ?", (limit,)
         )
         return [dict(r) for r in cur.fetchall()]
+
+
+# --- Regroupement en "états des lieux" (EDL) --------------------------------
+# Un EDL = une série de saisies consécutives faites à moins d'1h d'écart les
+# unes des autres. Un écart plus grand marque le début d'un nouvel EDL.
+EDL_GAP = timedelta(hours=1)
+
+
+def list_items_with_edl(limit: int = 1_000_000) -> list:
+    """Renvoie tous les items (les plus récents en premier), chacun annoté
+    d'un `edl_id` croissant avec le temps (le dernier EDL a le edl_id max)."""
+    items = list_items(limit=limit)
+    if not items:
+        return items
+
+    by_time = sorted(items, key=lambda it: it["horodatage"])
+    edl_id = 0
+    prev_dt = None
+    for it in by_time:
+        dt = datetime.fromisoformat(it["horodatage"])
+        if prev_dt is None or (dt - prev_dt) > EDL_GAP:
+            edl_id += 1
+        it["edl_id"] = edl_id
+        prev_dt = dt
+
+    by_time.sort(key=lambda it: it["id"], reverse=True)
+    return by_time
+
+
+def get_last_edl_items(items_with_edl: list) -> list:
+    if not items_with_edl:
+        return []
+    last_id = max(it["edl_id"] for it in items_with_edl)
+    return [it for it in items_with_edl if it["edl_id"] == last_id]
