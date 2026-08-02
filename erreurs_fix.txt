@@ -1,0 +1,4 @@
+- version app qui ne se met pas à jour -> vider cache
+- impossibilité d'accéder au serveur -> kill des instances parallèles 
+- impossibilité d'accèder au serveur -> hsts à supprimer 
+
