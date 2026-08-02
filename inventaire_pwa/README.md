@@ -88,8 +88,34 @@ sera réglé au sprint "déploiement" (HTTPS local ou équivalent).
 - Photo par pièce (stockage en `Blob` dans IndexedDB — la structure de
   `db.js` est déjà prête à accueillir ce champ).
 - Lecture de code-barres pour pré-remplir le numéro de lot.
-- Synchronisation vers le serveur FastAPI (celui du projet précédent),
-  avec stockage des photos comme fichiers + chemin en base relationnelle.
 - Ajout du bot "Consommables labo" dans `bots.js`.
 - Déploiement en HTTPS local pour un vrai hors-ligne garanti dès le
   premier lancement.
+- Dashboard multi-onglets côté serveur (au-delà des endpoints de
+  vérification `/api/inventaires` déjà en place).
+
+## Sprint 2 : synchronisation (ajouté)
+
+Un dossier séparé `sync_server/` contient le serveur qui reçoit les
+inventaires. Il tourne sur ton PC, sur un réseau que tu contrôles (chez
+toi, hotspot téléphone, routeur perso — pas le wifi du labo).
+
+```bash
+cd sync_server
+uv sync
+uv run uvicorn main:app --host 0.0.0.0 --port 8000
+```
+
+Côté PWA (`js/sync.js`) : sur l'écran d'accueil, renseigne l'adresse du
+serveur (`http://<IP_DE_TON_PC>:8000`), clique "Enregistrer l'adresse"
+(elle reste mémorisée entre les sessions), puis "Synchroniser maintenant"
+envoie tous les inventaires **clôturés** et pas encore synchronisés.
+
+Points importants :
+- Un inventaire n'est marqué "synchronisé" localement qu'**après**
+  confirmation du serveur — si la connexion coupe en plein envoi, rien
+  n'est perdu, il sera juste retenté au prochain "Synchroniser maintenant".
+- Envoyer deux fois le même inventaire ne crée jamais de doublon côté
+  serveur (upsert par id, testé).
+- Vérification rapide sans dashboard : `http://<IP_DE_TON_PC>:8000/api/inventaires`
+  liste tout ce qui a été reçu.

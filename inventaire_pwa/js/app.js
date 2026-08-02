@@ -56,6 +56,56 @@ function renderHome() {
     btn.addEventListener("click", avecGestionErreur(() => startInventaire(bot)));
     container.appendChild(btn);
   });
+
+  $("#server-url").value = getServerUrl(); // sync.js
+  refreshSyncPendingCount();
+}
+
+async function refreshSyncPendingCount() {
+  const enAttente = await listerInventairesASynchroniser(); // sync.js
+  const el = $("#sync-pending");
+  el.textContent =
+    enAttente.length === 0
+      ? "Rien à synchroniser pour l'instant."
+      : `${enAttente.length} inventaire(s) clôturé(s) en attente de synchronisation.`;
+}
+
+function saveServerUrl() {
+  const val = $("#server-url").value;
+  setServerUrl(val); // sync.js
+  $("#server-url").value = getServerUrl(); // réaffiche la valeur nettoyée (sans "/" final)
+  alert("Adresse enregistrée : " + (getServerUrl() || "(vide)"));
+}
+
+async function runSync() {
+  const statusEl = $("#sync-status");
+  const btn = $("#btn-sync-now");
+  btn.disabled = true;
+  btn.textContent = "Synchronisation en cours…";
+  statusEl.hidden = false;
+  statusEl.className = "sync-status";
+  statusEl.textContent = "Démarrage…";
+
+  const resultats = await synchroniserTout((partiels, total) => { // sync.js
+    statusEl.textContent = `Envoi en cours… ${partiels.succes.length + partiels.echecs.length} / ${total}`;
+  });
+
+  btn.disabled = false;
+  btn.textContent = "Synchroniser maintenant";
+
+  if (resultats.echecs.length === 0) {
+    statusEl.classList.add("ok");
+    statusEl.textContent = resultats.succes.length === 0
+      ? "Rien à synchroniser."
+      : `${resultats.succes.length} inventaire(s) synchronisé(s) avec succès.`;
+  } else {
+    statusEl.classList.add("warn");
+    statusEl.textContent =
+      `${resultats.succes.length} réussi(s), ${resultats.echecs.length} échec(s). ` +
+      `Ex : ${resultats.echecs[0].erreur}`;
+  }
+
+  refreshSyncPendingCount();
 }
 
 async function startInventaire(bot) {
@@ -278,6 +328,7 @@ async function cancelInventaire() {
   await supprimerInventaire(currentInventaire.id); // db.js
   currentInventaire = null;
   currentBot = null;
+  renderHome();
   showView("home");
 }
 
@@ -287,6 +338,7 @@ async function closeInventaire() {
   await majInventaire(currentInventaire); // db.js
   currentInventaire = null;
   currentBot = null;
+  renderHome();
   showView("home");
 }
 
@@ -379,6 +431,9 @@ function init() {
     showView("local");
   }));
   $("#btn-local-back").addEventListener("click", () => showView("home"));
+
+  $("#btn-save-server-url").addEventListener("click", avecGestionErreur(saveServerUrl));
+  $("#btn-sync-now").addEventListener("click", avecGestionErreur(runSync));
 
   // Enregistrement du service worker : permet à l'app de continuer à se
   // charger même sans réseau. Ne s'active que dans un "contexte sécurisé"

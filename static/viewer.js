@@ -1,7 +1,7 @@
 (() => {
   const tbody = document.querySelector("#dashboard-table tbody");
-  const toggle = document.querySelector("#toggle-last-edl");
-  const edlInfo = document.querySelector("#edl-info");
+  const toggle = document.querySelector("#toggle-last-inventaire");
+  const inventaireInfo = document.querySelector("#inventaire-info");
 
   function localDateStr(offsetDays = 0) {
     const d = new Date();
@@ -10,6 +10,19 @@
     const m = String(d.getMonth() + 1).padStart(2, "0");
     const day = String(d.getDate()).padStart(2, "0");
     return `${y}-${m}-${day}`;
+  }
+
+  function cellInventaireId(id) {
+    const td = document.createElement("td");
+    if (!id) {
+      td.textContent = "non renseigné";
+      td.className = "empty-val";
+      return td;
+    }
+    td.textContent = id.slice(0, 8); // UUID complet trop long pour une colonne de tableau
+    td.title = id; // id complet visible au survol
+    td.className = "mono-cell";
+    return td;
   }
 
   function cell(v) {
@@ -27,23 +40,23 @@
     tbody.innerHTML = "";
 
     if (!items.length) {
-      tbody.innerHTML = "<tr><td colspan='8'>Aucun enregistrement.</td></tr>";
-      edlInfo.hidden = true;
+      tbody.innerHTML = "<tr><td colspan='10'>Aucun enregistrement.</td></tr>";
+      inventaireInfo.hidden = true;
       return;
     }
 
     if (lastOnly) {
-      const times = items.map((it) => new Date(it.horodatage));
+      const times = items.map((it) => new Date(it.saisi_le));
       const min = new Date(Math.min(...times));
       const max = new Date(Math.max(...times));
-      edlInfo.hidden = false;
-      edlInfo.textContent =
-        `Dernier état des lieux : ${min.toLocaleDateString("fr-FR")} ` +
+      inventaireInfo.hidden = false;
+      inventaireInfo.textContent =
+        `Dernier inventaire : ${min.toLocaleDateString("fr-FR")} ` +
         `${min.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} → ` +
         `${max.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} ` +
         `— ${items.length} saisie(s)`;
     } else {
-      edlInfo.hidden = true;
+      inventaireInfo.hidden = true;
     }
 
     const today = localDateStr(0);
@@ -54,7 +67,9 @@
       if (it.dlc === today) tr.classList.add("row-dlc-today");
       else if (it.dlc === tomorrow) tr.classList.add("row-dlc-tomorrow");
 
-      tr.appendChild(cell(new Date(it.horodatage).toLocaleString("fr-FR")));
+      tr.appendChild(cellInventaireId(it.inventaire_id));
+      tr.appendChild(cell(new Date(it.saisi_le).toLocaleString("fr-FR")));
+      tr.appendChild(cell(it.recu_le ? new Date(it.recu_le).toLocaleString("fr-FR") : null));
       tr.appendChild(cell(it.type_produit));
       tr.appendChild(cell(it.denomination));
       tr.appendChild(cell(it.numero_lot));
@@ -73,7 +88,7 @@
       const items = await res.json();
       render(items, lastOnly);
     } catch (e) {
-      tbody.innerHTML = "<tr><td colspan='8'>Erreur de chargement.</td></tr>";
+      tbody.innerHTML = "<tr><td colspan='10'>Erreur de chargement.</td></tr>";
     }
   }
 

@@ -30,6 +30,7 @@ const FICHIERS_A_METTRE_EN_CACHE = [
   "./css/style.css",
   "./js/db.js",
   "./js/bots.js",
+  "./js/sync.js",
   "./js/app.js",
   "./manifest.webmanifest",
 ];

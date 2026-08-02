@@ -116,9 +116,11 @@ async function creerInventaire(botId) {
   const inventaire = {
     id: genererId(),
     botId: botId,
-    statut: "en_cours", // "en_cours" -> "clos" -> (plus tard) "synchronise"
+    statut: "en_cours", // "en_cours" -> "clos"
     demarreLe: new Date().toISOString(),
     clotureLe: null,
+    synchronise: false,   // passe à true une fois envoyé avec succès au serveur
+    synchroniseLe: null,
   };
 
   const tx = db.transaction(STORE_INVENTAIRES, "readwrite");

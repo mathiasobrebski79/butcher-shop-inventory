@@ -97,3 +97,12 @@ input:focus, textarea:focus, button:focus-visible{ outline:2.5px solid var(--acc
 .badge-en_cours{ background:#FFE8CC; color:#7A4A04; }
 .badge-clos{ background:var(--accent-bg); color:var(--accent-ink); }
 .empty-val{ color:#A9761E; font-style:italic; }
+
+/* ---- Panneau de synchronisation ---- */
+.sync-panel{ margin-top:28px; background:var(--surface); border-radius:var(--radius); box-shadow:var(--shadow); padding:18px 20px; }
+.sync-panel h2{ margin-top:0; }
+.sync-panel .field{ margin-bottom:10px; }
+.sync-pending{ font-size:13px; color:var(--ink-soft); margin:12px 0 10px; }
+.sync-status{ margin-top:12px; padding:10px 12px; border-radius:10px; font-size:13px; }
+.sync-status.ok{ background:var(--accent-bg); color:var(--accent-ink); }
+.sync-status.warn{ background:#FBE7E7; color:#7A2323; }

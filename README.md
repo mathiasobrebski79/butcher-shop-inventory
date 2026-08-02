@@ -27,7 +27,7 @@ peut tourner en même temps que le serveur de saisie — deux terminaux) :
 uv run uvicorn viewer:app --host 0.0.0.0 --port 8001
 ```
 
-- Saisie : http://<IP_LOCALE_DE_L_ORDI>:8000
+- Saisie : http://<IP_LOCALE_DE_L_ORDI>:8000/inventaire
 - Consultation : http://<IP_LOCALE_DE_L_ORDI>:8001
 
 Le tableau de bord ne modifie jamais la base : il ne fait que la lire, se

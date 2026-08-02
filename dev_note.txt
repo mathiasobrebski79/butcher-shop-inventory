@@ -1,0 +1,8 @@
+Avant de supprimer, un réflexe simple à avoir
+
+Petite vérification en 10 secondes qui vaut le coup à chaque fois que tu hésites sur un fichier à effacer dans un projet : cherche ses références ailleurs dans le code.
+
+bash
+grep -rn "app.js\|index.html" src/butcher_shop_inventory/*.py
+
+Si ça ne remonte que le montage /inventaire (qui pointe vers inventaire_pwa/index.html, pas static/index.html) et rien côté static/, tu peux supprimer en confiance.

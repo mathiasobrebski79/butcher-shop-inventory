@@ -28,6 +28,19 @@
     <button id="btn-show-local" class="btn btn-ghost" type="button" style="margin-top:24px;">
       Voir mes inventaires enregistrés (local)
     </button>
+
+    <div class="sync-panel">
+      <h2>Synchronisation</h2>
+      <div class="field">
+        <label for="server-url">Adresse du serveur (PC), ex : http://192.168.1.42:8000</label>
+        <input id="server-url" type="text" placeholder="http://192.168.x.x:8000">
+      </div>
+      <button id="btn-save-server-url" class="btn btn-secondary" type="button">Enregistrer l'adresse</button>
+
+      <p id="sync-pending" class="sync-pending"></p>
+      <button id="btn-sync-now" class="btn btn-primary" type="button">Synchroniser maintenant</button>
+      <div id="sync-status" class="sync-status" hidden></div>
+    </div>
   </section>
 
   <!-- ===================== WIZARD (saisie d'un item) ===================== -->
@@ -77,6 +90,7 @@
 
 <script src="js/db.js"></script>
 <script src="js/bots.js"></script>
+<script src="js/sync.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
