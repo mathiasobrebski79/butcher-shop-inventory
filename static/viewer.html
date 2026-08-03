@@ -3,27 +3,27 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tableau de bord — Frigo</title>
+<title>Tableau de bord — Inventaires</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body class="viewer-page">
 
 <header class="topbar">
   <div class="topbar-title">
     <span class="frost-mark" aria-hidden="true">❄</span>
     <div>
-      <h1>Tableau de bord frigo</h1>
+      <h1>Tableau de bord — Inventaires</h1>
       <p class="subtitle">Lecture seule — mise à jour auto.</p>
     </div>
   </div>
   <label class="switch-row">
-    <input type="checkbox" id="toggle-last-edl">
-    <span>Dernier état des lieux uniquement</span>
+    <input type="checkbox" id="toggle-last-inventaire">
+    <span>Dernier inventaire uniquement</span>
   </label>
 </header>
 
 <main>
-  <div id="edl-info" class="edl-info" hidden></div>
+  <div id="inventaire-info" class="inventaire-info" hidden></div>
 
   <div class="legend">
     <span class="legend-item"><i class="legend-swatch swatch-today"></i> DLC aujourd'hui</span>
@@ -34,7 +34,7 @@
     <table id="dashboard-table">
       <thead>
         <tr>
-          <th>Horodatage</th><th>Type</th><th>Dénomination</th><th>Lot</th>
+          <th>Inventaire</th><th>Saisi le</th><th>Reçu le</th><th>Type</th><th>Dénomination</th><th>Lot</th>
           <th>Entrée</th><th>DLC</th><th>Qté</th><th>Commentaire</th>
         </tr>
       </thead>

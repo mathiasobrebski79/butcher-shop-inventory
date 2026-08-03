@@ -1,6 +1,6 @@
 """
-Tableau de bord en lecture seule de l'état des lieux du frigo.
-Se lance sur un port distinct du serveur de saisie (main.py), par exemple :
+Tableau de bord en lecture seule des inventaires.
+Se lance sur un port distinct du serveur de synchronisation (main.py), par exemple :
 
     uv run uvicorn viewer:app --host 0.0.0.0 --port 8001
 
@@ -18,7 +18,7 @@ from butcher_shop_inventory.settings import ROOT_DIR
 # remplace la ligne ci-dessus par :
 #   from . import database as db
 
-app = FastAPI(title="Frigo — Tableau de bord (lecture seule)")
+app = FastAPI(title="Inventaire — Tableau de bord (lecture seule)")
 
 
 app.mount("/static", StaticFiles(directory=ROOT_DIR / "static"), name="static")
@@ -30,8 +30,10 @@ def index():
 
 
 @app.get("/api/items")
-def get_items(last_only: bool = Query(False, description="Ne renvoyer que le dernier état des lieux")):
-    items = db.list_items_with_edl()
+def get_items(last_only: bool = Query(False, description="Ne renvoyer que le dernier inventaire")):
     if last_only:
-        items = db.get_last_edl_items(items)
-    return items
+        dernier = db.get_last_inventaire()
+        if dernier is None:
+            return []
+        return db.list_items(dernier["id"])
+    return db.list_all_items()

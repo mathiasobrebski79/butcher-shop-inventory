@@ -182,6 +182,7 @@ table{ border-collapse: collapse; width:100%; background:#fff; font-size:13px; }
 th,td{ padding:10px 12px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap; }
 th{ background:#F6F9FA; font-size:11.5px; text-transform:uppercase; letter-spacing:.3px; color: var(--ink-soft); }
 td.empty-val{ color: var(--warn); font-style:italic; }
+.mono-cell{ font-family: var(--font-mono); font-size:11.5px; color: var(--ink-soft); cursor:help; }
 
 @media (max-width:400px){
   .step-question{ font-size:18px; }
@@ -195,7 +196,7 @@ td.empty-val{ color: var(--warn); font-style:italic; }
 }
 .switch-row input{ width:18px; height:18px; accent-color: var(--accent); }
 
-.edl-info{
+.inventaire-info{
   background: var(--accent-bg); color: var(--accent-ink);
   padding:10px 14px; border-radius:10px; margin-bottom:14px;
   font-size:13.5px; font-weight:650;
