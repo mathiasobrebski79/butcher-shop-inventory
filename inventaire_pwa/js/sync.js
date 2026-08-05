@@ -12,6 +12,13 @@
  * `localStorage` — contrairement aux données d'inventaire, ce n'est qu'un
  * simple réglage texte, localStorage suffit largement pour ça (voir db.js
  * pour la vraie donnée, qui elle est bien dans IndexedDB).
+ *
+ * LIMITE CONNUE DE CE SPRINT : les photos (photo_item, photo_etiquette)
+ * ne sont PAS envoyées au serveur — seuls les champs texte le sont
+ * (voir la liste explicite dans `envoyerInventaire` ci-dessous). Elles
+ * restent donc uniquement sur le téléphone pour l'instant. L'envoi des
+ * photos (upload multipart + stockage en fichiers côté serveur, comme
+ * prévu dès le tout premier sprint) sera un sprint dédié.
  */
 
 const CLE_SERVEUR_URL = "inventaire_serveur_url";

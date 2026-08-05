@@ -20,6 +20,18 @@ const BOTS = [
     icon: "🧊",
     steps: [
       {
+        key: "photo_item",
+        question: "Photo de la pièce",
+        type: "photo",
+        required: false,
+      },
+      {
+        key: "photo_etiquette",
+        question: "Photo de l'étiquette",
+        type: "photo",
+        required: false,
+      },
+      {
         key: "type_produit",
         question: "Quel est le type de produit ?",
         type: "choice",
