@@ -13,12 +13,10 @@
  * simple réglage texte, localStorage suffit largement pour ça (voir db.js
  * pour la vraie donnée, qui elle est bien dans IndexedDB).
  *
- * LIMITE CONNUE DE CE SPRINT : les photos (photo_item, photo_etiquette)
- * ne sont PAS envoyées au serveur — seuls les champs texte le sont
- * (voir la liste explicite dans `envoyerInventaire` ci-dessous). Elles
- * restent donc uniquement sur le téléphone pour l'instant. L'envoi des
- * photos (upload multipart + stockage en fichiers côté serveur, comme
- * prévu dès le tout premier sprint) sera un sprint dédié.
+ * LIMITE CONNUE DE CE SPRINT : les photos sont désormais envoyées au
+ * serveur (voir plus bas), mais uniquement celles présentes sur les items
+ * d'inventaires CLOS et pas encore synchronisés — comme pour le reste des
+ * données, rien n'est envoyé "en direct" pendant la saisie.
  */
 
 const CLE_SERVEUR_URL = "inventaire_serveur_url";
@@ -38,7 +36,26 @@ async function listerInventairesASynchroniser() {
   return tous.filter((inv) => inv.statut === "clos" && !inv.synchronise);
 }
 
-/** Envoie UN inventaire (+ ses items) au serveur. Lève une erreur si ça échoue. */
+// Steps de type "photo" définis dans bots.js (photo_item, photo_etiquette) :
+// on les envoie génériquement, sans les coder en dur ici, en repérant tous
+// les steps du bot concerné dont le type est "photo".
+function clesDesStepsPhoto(botId) {
+  const bot = BOTS.find((b) => b.id === botId);
+  if (!bot) return [];
+  return bot.steps.filter((s) => s.type === "photo").map((s) => s.key);
+}
+
+/**
+ * Envoie UN inventaire (+ ses items, + leurs photos) au serveur.
+ * Requête multipart/form-data (pas du JSON pur, un Blob ne s'encode pas en
+ * JSON) :
+ *   - champ "payload" : le JSON habituel (inventaire + items, SANS les photos)
+ *   - un fichier par photo présente, nommé "photo__<item_id>__<cle>"
+ *     (ex: "photo__abc123__photo_item") — le serveur (main.py) sait
+ *     retrouver à quel item et quel type de photo chaque fichier appartient
+ *     grâce à cette convention de nommage.
+ * Lève une erreur si le serveur refuse l'envoi.
+ */
 async function envoyerInventaire(inventaire) {
   const url = getServerUrl();
   if (!url) {
@@ -46,6 +63,7 @@ async function envoyerInventaire(inventaire) {
   }
 
   const items = await listerItemsDeInventaire(inventaire.id); // db.js
+  const clesPhoto = clesDesStepsPhoto(inventaire.botId);
 
   const payload = {
     inventaire: {
@@ -55,6 +73,8 @@ async function envoyerInventaire(inventaire) {
       demarreLe: inventaire.demarreLe,
       clotureLe: inventaire.clotureLe,
     },
+    // Uniquement les champs texte ici — les photos partent à part, en
+    // fichiers, juste en dessous.
     items: items.map((it) => ({
       id: it.id,
       type_produit: it.type_produit,
@@ -68,10 +88,24 @@ async function envoyerInventaire(inventaire) {
     })),
   };
 
+  const form = new FormData();
+  form.append("payload", JSON.stringify(payload));
+
+  items.forEach((it) => {
+    clesPhoto.forEach((cle) => {
+      const blob = it[cle];
+      if (blob) {
+        form.append(`photo__${it.id}__${cle}`, blob, cle + ".jpg");
+      }
+    });
+  });
+
+  // Important : ne PAS fixer "Content-Type" manuellement ici — le
+  // navigateur doit générer lui-même l'en-tête multipart avec la bonne
+  // "boundary" à partir du FormData. Le fixer à la main casserait l'envoi.
   const reponse = await fetch(url + "/api/sync", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: form,
   });
 
   if (!reponse.ok) {
