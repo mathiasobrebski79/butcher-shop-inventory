@@ -37,7 +37,9 @@ CREATE TABLE IF NOT EXISTS items (
     dlc TEXT,
     quantite TEXT NOT NULL,
     commentaire TEXT,
-    saisi_le TEXT NOT NULL
+    saisi_le TEXT NOT NULL,
+    photo_item_path TEXT,
+    photo_etiquette_path TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_items_inventaire ON items(inventaire_id);
@@ -74,17 +76,26 @@ def upsert_inventaire(inventaire: dict, recu_le: str):
 
 
 def upsert_item(item: dict):
+    # Valeurs par défaut à None si l'appelant ne les fournit pas (ex: items
+    # sans photo, ou anciens appels écrits avant l'ajout de ces colonnes).
+    item = {"photo_item_path": None, "photo_etiquette_path": None, **item}
     with get_conn() as conn:
         conn.execute(
             """INSERT INTO items (id, inventaire_id, type_produit, denomination,
-                                   numero_lot, date_entree, dlc, quantite, commentaire, saisi_le)
+                                   numero_lot, date_entree, dlc, quantite, commentaire, saisi_le,
+                                   photo_item_path, photo_etiquette_path)
                VALUES (:id, :inventaire_id, :type_produit, :denomination,
-                        :numero_lot, :date_entree, :dlc, :quantite, :commentaire, :saisi_le)
+                        :numero_lot, :date_entree, :dlc, :quantite, :commentaire, :saisi_le,
+                        :photo_item_path, :photo_etiquette_path)
                ON CONFLICT(id) DO UPDATE SET
                  type_produit=excluded.type_produit, denomination=excluded.denomination,
                  numero_lot=excluded.numero_lot, date_entree=excluded.date_entree,
                  dlc=excluded.dlc, quantite=excluded.quantite,
-                 commentaire=excluded.commentaire, saisi_le=excluded.saisi_le""",
+                 commentaire=excluded.commentaire, saisi_le=excluded.saisi_le,
+                 -- une photo déjà reçue lors d'un envoi précédent n'est jamais effacée
+                 -- par un ré-envoi qui n'en fournirait pas (ex: retry partiel) :
+                 photo_item_path=COALESCE(excluded.photo_item_path, items.photo_item_path),
+                 photo_etiquette_path=COALESCE(excluded.photo_etiquette_path, items.photo_etiquette_path)""",
             item,
         )
 

@@ -29,6 +29,7 @@ uv run uvicorn viewer:app --host 0.0.0.0 --port 8001
 
 - Saisie : http://<IP_LOCALE_DE_L_ORDI>:8000/inventaire
 - Consultation : http://<IP_LOCALE_DE_L_ORDI>:8001
+http://127.0.0.1:8001/
 
 Le tableau de bord ne modifie jamais la base : il ne fait que la lire, se
 rafraîchit automatiquement toutes les 30 secondes, et peut être laissé

@@ -23,6 +23,15 @@ app = FastAPI(title="Inventaire — Tableau de bord (lecture seule)")
 
 app.mount("/static", StaticFiles(directory=ROOT_DIR / "static"), name="static")
 
+# Sert les photos reçues par le serveur de synchronisation (main.py écrit
+# dans ce même dossier "photos", à côté du code — voir main.py, PHOTOS_DIR).
+# Le viewer les sert lui-même plutôt que de dépendre du port de main.py :
+# plus simple pour construire les URLs d'image côté navigateur (même
+# origine que le reste du tableau de bord).
+PHOTOS_DIR = ROOT_DIR / "photos"
+PHOTOS_DIR.mkdir(parents=True, exist_ok=True)  # StaticFiles exige que le dossier existe au montage
+app.mount("/photos", StaticFiles(directory=PHOTOS_DIR), name="photos")
+
 
 @app.get("/", response_class=HTMLResponse)
 def index():

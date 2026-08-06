@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -46,17 +46,27 @@ app.add_middleware(
 # Sert la PWA (fichiers du sprint hors-ligne) à l'adresse /inventaire/
 # html=True fait que /inventaire/ sert automatiquement index.html, pas
 # besoin d'écrire une route dédiée.
-# BASE_DIR = Path(__file__).parent
+
 app.mount(
     "/inventaire",
     StaticFiles(directory=ROOT_DIR / "inventaire_pwa", html=True),
     name="inventaire_pwa",
 )
 
+# Photos reçues à la synchronisation — stockées comme fichiers sur disque,
+# jamais en base (voir database.py : seul le CHEMIN est stocké en colonne).
+# Le dossier doit exister AVANT le montage StaticFiles (sinon erreur au démarrage).
+PHOTOS_DIR = ROOT_DIR / "photos"
+PHOTOS_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/photos", StaticFiles(directory=PHOTOS_DIR), name="photos")
+
 
 # --- Schémas des données reçues -------------------------------------------
 # Les noms de champs correspondent exactement à ce qu'envoie sync.js côté
-# PWA — pas de conversion snake_case/camelCase à gérer.
+# PWA — pas de conversion snake_case/camelCase à gérer. Les photos ne
+# passent PAS par ce schéma (des Blobs ne sont pas représentables en JSON) :
+# elles arrivent en fichiers séparés dans la même requête multipart, voir
+# sync_inventaire() ci-dessous.
 
 class ItemSync(BaseModel):
     id: str
@@ -84,7 +94,23 @@ class SyncPayload(BaseModel):
 
 
 @app.post("/api/sync")
-def sync_inventaire(payload: SyncPayload):
+async def sync_inventaire(request: Request):
+    """
+    Reçoit une requête multipart/form-data (pas du JSON pur, car elle peut
+    contenir des photos) avec :
+      - un champ texte "payload" : le JSON (inventaire + items, sans les
+        photos) — même structure qu'avant l'ajout des photos.
+      - un fichier par photo présente, nommé selon la convention
+        "photo__<item_id>__item" ou "photo__<item_id>__etiquette"
+        (voir sync.js côté PWA pour la construction de cette requête).
+    """
+    form = await request.form()
+
+    payload_str = form.get("payload")
+    if not payload_str:
+        raise HTTPException(400, "Champ 'payload' manquant dans la requête.")
+    payload = SyncPayload.model_validate_json(payload_str)
+
     if payload.inventaire.statut != "clos":
         raise HTTPException(400, "Seuls les inventaires clôturés peuvent être synchronisés.")
 
@@ -101,7 +127,30 @@ def sync_inventaire(payload: SyncPayload):
         recu_le=recu_le,
     )
 
+    # --- Sauvegarde des photos sur disque, avant d'enregistrer les items
+    # (pour connaître leur chemin au moment de l'upsert) ---
+    inventaire_dir = PHOTOS_DIR / payload.inventaire.id
+    photo_paths = {}  # item_id -> {"item": "chemin/relatif.jpg", "etiquette": ...}
+
+    for field_name, value in form.multi_items():
+        # request.form() renvoie les fichiers en starlette.datastructures.UploadFile
+        # (pas fastapi.UploadFile, réservé à l'injection via File(...)) — on
+        # détecte donc un fichier par ses attributs plutôt que par isinstance.
+        est_un_fichier = hasattr(value, "filename") and hasattr(value, "read")
+        if not field_name.startswith("photo__") or not est_un_fichier:
+            continue
+        _, item_id, nature = field_name.split("__", 2)  # "photo__<item_id>__item"
+
+        inventaire_dir.mkdir(parents=True, exist_ok=True)
+        extension = Path(value.filename or "photo.jpg").suffix or ".jpg"
+        chemin_fichier = inventaire_dir / f"{item_id}__{nature}{extension}"
+        chemin_fichier.write_bytes(await value.read())
+
+        chemin_relatif = str(chemin_fichier.relative_to(PHOTOS_DIR))
+        photo_paths.setdefault(item_id, {})[nature] = chemin_relatif
+
     for item in payload.items:
+        chemins = photo_paths.get(item.id, {})
         db.upsert_item(
             {
                 "id": item.id,
@@ -114,10 +163,19 @@ def sync_inventaire(payload: SyncPayload):
                 "quantite": item.quantite,
                 "commentaire": item.commentaire,
                 "saisi_le": item.saisiLe,
+                # "nature" correspond exactement à la clé du step (photo_item /
+                # photo_etiquette), pas un raccourci — cf. clesDesStepsPhoto() côté sync.js.
+                "photo_item_path": chemins.get("photo_item"),
+                "photo_etiquette_path": chemins.get("photo_etiquette"),
             }
         )
 
-    return {"ok": True, "inventaire_id": payload.inventaire.id, "items_recus": len(payload.items)}
+    return {
+        "ok": True,
+        "inventaire_id": payload.inventaire.id,
+        "items_recus": len(payload.items),
+        "photos_recues": sum(len(v) for v in photo_paths.values()),
+    }
 
 
 # --- Endpoints de consultation (vérification rapide, dashboard complet à venir) --
