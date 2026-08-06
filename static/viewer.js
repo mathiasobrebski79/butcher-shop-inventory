@@ -36,11 +36,42 @@
     return td;
   }
 
+  function cellPhotos(it) {
+    const td = document.createElement("td");
+    const chemins = [
+      { path: it.photo_item_path, titre: "Photo de la pièce" },
+      { path: it.photo_etiquette_path, titre: "Photo de l'étiquette" },
+    ].filter((p) => p.path);
+
+    if (!chemins.length) {
+      td.textContent = "—";
+      td.className = "empty-val";
+      return td;
+    }
+
+    chemins.forEach(({ path, titre }) => {
+      const a = document.createElement("a");
+      a.href = "/photos/" + path; // servi par CE viewer (voir viewer.py), même origine
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.title = titre;
+      const img = document.createElement("img");
+      img.className = "thumb";
+      img.width = 36;
+      img.height = 36;
+      img.src = "/photos/" + path;
+      img.alt = titre;
+      a.appendChild(img);
+      td.appendChild(a);
+    });
+    return td;
+  }
+
   function render(items, lastOnly) {
     tbody.innerHTML = "";
 
     if (!items.length) {
-      tbody.innerHTML = "<tr><td colspan='10'>Aucun enregistrement.</td></tr>";
+      tbody.innerHTML = "<tr><td colspan='11'>Aucun enregistrement.</td></tr>";
       inventaireInfo.hidden = true;
       return;
     }
@@ -77,6 +108,7 @@
       tr.appendChild(cell(it.dlc));
       tr.appendChild(cell(it.quantite));
       tr.appendChild(cell(it.commentaire));
+      tr.appendChild(cellPhotos(it));
       tbody.appendChild(tr);
     });
   }
@@ -88,7 +120,7 @@
       const items = await res.json();
       render(items, lastOnly);
     } catch (e) {
-      tbody.innerHTML = "<tr><td colspan='10'>Erreur de chargement.</td></tr>";
+      tbody.innerHTML = "<tr><td colspan='11'>Erreur de chargement.</td></tr>";
     }
   }
 
