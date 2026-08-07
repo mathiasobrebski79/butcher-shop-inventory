@@ -237,6 +237,224 @@ function buildPhotoCaptureUI(key, onChange) {
   return wrapper;
 }
 
+/**
+ * Extrait le numéro de lot d'une chaîne GS1-128 du type
+ * "01" + GTIN (14 chiffres) + "10" + numéro de lot.
+ * Si le texte ne correspond pas à ce format (un code-barres "brut", pas
+ * structuré en GS1), on renvoie le texte tel quel : ça reste une valeur
+ * exploitable comme numéro de lot dans ce cas.
+ */
+function extraireLotDeGS1_128(texte) {
+  const m = texte.match(/^01(\d{14})10(.+)$/);
+  return m ? m[2] : texte;
+}
+
+/**
+ * Tente de décoder un code-barres Code128 depuis une image déjà chargée
+ * (<img>), à une taille d'analyse donnée. Renvoie le texte décodé ou null
+ * (pas d'erreur ici : "rien trouvé à cette taille" n'est pas un échec,
+ * juste un signal pour retenter à une résolution différente).
+ */
+function tenterDecodageBarcodeAResolution(img, tailleMax) {
+  const echelle = Math.min(1, tailleMax / Math.max(img.width, img.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(img.width * echelle);
+  canvas.height = Math.round(img.height * echelle);
+
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+  const luminanceSource = new ZXing.RGBLuminanceSource(
+    Int32Array.from({ length: imageData.width * imageData.height }, (_, i) => {
+      const r = imageData.data[i * 4], g = imageData.data[i * 4 + 1], b = imageData.data[i * 4 + 2];
+      return (r << 16) | (g << 8) | b;
+    }),
+    imageData.width,
+    imageData.height
+  );
+  const bitmap = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(luminanceSource));
+
+  const hints = new Map();
+  hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.CODE_128]);
+  hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+  const reader = new ZXing.MultiFormatReader();
+  reader.setHints(hints);
+
+  try {
+    return reader.decode(bitmap).getText();
+  } catch (err) {
+    return null; // NotFoundException/FormatException : rien trouvé à cette taille
+  }
+}
+
+/**
+ * Décode un code-barres depuis une photo (File/Blob), entièrement en
+ * local (librairie `ZXing`, vendée dans js/lib/zxing.min.js — aucun appel
+ * réseau). Renvoie { valeur } (déjà passé par extraireLotDeGS1_128) ou
+ * { erreur }.
+ */
+function decoderBarcodeDepuisImage(fichier) {
+  return new Promise((resolve) => {
+    let reglee = false;
+    const conclure = (val) => {
+      if (reglee) return; // évite un double resolve (ex: timeout + onload presque simultanés)
+      reglee = true;
+      resolve(val);
+    };
+
+    // Filet de sécurité : si rien ne s'est passé après 10s, on conclut en
+    // erreur plutôt que de laisser le wizard bloqué indéfiniment.
+    const delaiMax = setTimeout(() => {
+      conclure({ erreur: "Le décodage a pris trop de temps. Réessaie avec une photo plus nette ou mieux cadrée." });
+    }, 10000);
+
+    const url = URL.createObjectURL(fichier);
+    const img = new Image();
+
+    img.onload = () => {
+      try {
+        // Plusieurs tentatives, résolution croissante : la 1ère (rapide)
+        // suffit dans la majorité des cas ; retenter plus grand aide sur
+        // les photos où le code-barres n'occupe qu'une petite partie du cadre.
+        let texteBrut = null;
+        for (const taille of [900, 1600, 2600]) {
+          texteBrut = tenterDecodageBarcodeAResolution(img, taille);
+          if (texteBrut) break;
+        }
+
+        URL.revokeObjectURL(url);
+        clearTimeout(delaiMax);
+
+        if (texteBrut) {
+          conclure({ valeur: extraireLotDeGS1_128(texteBrut) });
+        } else {
+          conclure({ erreur: "Aucun code-barres détecté sur cette photo." });
+        }
+      } catch (err) {
+        // Sans ce try/catch, une exception ici ne serait jamais rattrapée :
+        // la promesse ne se résoudrait jamais, et le wizard resterait
+        // bloqué sur "Lecture en cours…" indéfiniment.
+        URL.revokeObjectURL(url);
+        clearTimeout(delaiMax);
+        conclure({ erreur: "Erreur pendant le décodage : " + err.message });
+      }
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      clearTimeout(delaiMax);
+      conclure({ erreur: "Impossible de lire cette image (format non supporté par le navigateur ?)." });
+    };
+
+    img.src = url;
+  });
+}
+
+/**
+ * Widget de l'étape "barcode" : capture une photo, tente de la décoder, et
+ * si ça réussit, pré-remplit `wizardData.numero_lot` (uniquement si le bot
+ * a bien une question "numero_lot" dans sa séquence).
+ *
+ * Comme pour les steps "photo", rien n'est conservé dans `wizardData[step.key]`
+ * lui-même : cette étape n'a pas vocation à devenir un champ de l'item
+ * final (voir openReview/collectReviewData, qui l'ignorent volontairement),
+ * seul son EFFET DE BORD sur numero_lot compte.
+ */
+function buildBarcodeScanUI(step, onChange) {
+  const key = step.key;
+  const cleEtat = "_barcodeEtat_" + key;
+  const etat = wizardData[cleEtat] || {};
+
+  const wrapper = document.createElement("div");
+  wrapper.className = "photo-step";
+
+  function fileInput(useCapture, onPicked) {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    if (useCapture) input.capture = "environment";
+    input.style.display = "none";
+    input.addEventListener("change", () => {
+      if (input.files && input.files[0]) onPicked(input.files[0]);
+    });
+    return input;
+  }
+
+  async function traiterPhoto(fichier) {
+    wizardData[cleEtat] = { enCours: true };
+    onChange();
+
+    try {
+      const resultat = await decoderBarcodeDepuisImage(fichier);
+
+      if (resultat.valeur) {
+        wizardData[cleEtat] = { valeur: resultat.valeur };
+        const aChampLot = currentSteps().some((s) => s.key === "numero_lot");
+        if (aChampLot) {
+          wizardData.numero_lot = resultat.valeur;
+        }
+      } else {
+        wizardData[cleEtat] = { erreur: resultat.erreur };
+      }
+    } catch (err) {
+      console.error(err);
+      wizardData[cleEtat] = { erreur: "Erreur inattendue : " + err.message };
+    }
+    onChange();
+  }
+
+  function actionButtons() {
+    const row = document.createElement("div");
+    row.className = "photo-actions";
+
+    const camLabel = document.createElement("label");
+    camLabel.className = "btn btn-secondary photo-inline-btn";
+    camLabel.textContent = etat.valeur ? "🔁 Scanner à nouveau" : "📷 Scanner le code-barres";
+    camLabel.appendChild(fileInput(true, traiterPhoto));
+    row.appendChild(camLabel);
+
+    if (!etat.valeur) {
+      const galleryLabel = document.createElement("label");
+      galleryLabel.className = "btn btn-secondary photo-inline-btn";
+      galleryLabel.textContent = "🖼️ Depuis la galerie";
+      galleryLabel.appendChild(fileInput(false, traiterPhoto));
+      row.appendChild(galleryLabel);
+    }
+    return row;
+  }
+
+  if (etat.enCours) {
+    const p = document.createElement("p");
+    p.className = "qr-status";
+    p.textContent = "Lecture du code-barres en cours…";
+    wrapper.appendChild(p);
+  } else if (etat.valeur) {
+    const p = document.createElement("p");
+    p.className = "qr-status qr-status-ok";
+    p.textContent = `✅ Code-barres lu : ${etat.valeur}`;
+    wrapper.appendChild(p);
+
+    if (currentSteps().some((s) => s.key === "numero_lot")) {
+      const note = document.createElement("p");
+      note.className = "qr-note";
+      note.textContent = "→ Numéro de lot pré-rempli avec cette valeur (modifiable à cette étape du wizard).";
+      wrapper.appendChild(note);
+    }
+    wrapper.appendChild(actionButtons());
+  } else {
+    if (etat.erreur) {
+      const p = document.createElement("p");
+      p.className = "qr-status qr-status-warn";
+      p.textContent = "⚠️ " + etat.erreur;
+      wrapper.appendChild(p);
+    }
+    wrapper.appendChild(actionButtons());
+  }
+
+  return wrapper;
+}
+
 function renderStep() {
   renderTracker();
   const step = currentSteps()[wizardStep];
@@ -271,6 +489,8 @@ function renderStep() {
     card.appendChild(grid);
   } else if (step.type === "photo") {
     card.appendChild(buildPhotoCaptureUI(step.key, renderStep));
+  } else if (step.type === "barcode") {
+    card.appendChild(buildBarcodeScanUI(step, renderStep));
   } else if (step.type === "textarea") {
     const ta = document.createElement("textarea");
     ta.rows = 4;
@@ -325,6 +545,11 @@ function openReview() {
   container.innerHTML = "";
 
   currentSteps().forEach((step) => {
+    // Cette étape n'a pas de champ propre à récapituler : son seul effet
+    // (pré-remplir numero_lot) apparaît déjà dans le champ "Numéro de lot"
+    // ci-dessous, comme n'importe quelle valeur pré-remplie et modifiable.
+    if (step.type === "barcode") return;
+
     const field = document.createElement("div");
     field.className = "field";
 
@@ -381,6 +606,7 @@ function openReview() {
 function collectReviewData() {
   const data = {};
   currentSteps().forEach((step) => {
+    if (step.type === "barcode") return; // aucun champ propre à collecter (voir openReview)
     if (step.type === "photo") {
       data[step.key] = wizardData[step.key] || null; // déjà à jour, tenu par buildPhotoCaptureUI
       return;

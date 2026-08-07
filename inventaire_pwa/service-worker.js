@@ -28,6 +28,7 @@ const FICHIERS_A_METTRE_EN_CACHE = [
   "./",
   "./index.html",
   "./css/style.css",
+  "./js/lib/zxing.min.js",
   "./js/db.js",
   "./js/bots.js",
   "./js/sync.js",
