@@ -104,6 +104,7 @@
       tr.appendChild(cell(it.type_produit));
       tr.appendChild(cell(it.denomination));
       tr.appendChild(cell(it.numero_lot));
+      tr.appendChild(cell(it.numero_paquet));
       tr.appendChild(cell(it.date_entree));
       tr.appendChild(cell(it.dlc));
       tr.appendChild(cell(it.quantite));

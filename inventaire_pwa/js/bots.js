@@ -70,6 +70,15 @@ const BOTS = [
         placeholder: "Laisser vide si inconnu",
       },
       {
+        key: "numero_paquet",
+        question: "Numéro de paquet ?",
+        type: "text",
+        required: false,
+        mono: true,
+        placeholder: "Laisser vide si inconnu",
+      },
+
+      {
         key: "date_entree",
         question: "Date d'entrée dans le frigo ?",
         type: "date",

@@ -80,6 +80,7 @@ async function envoyerInventaire(inventaire) {
       type_produit: it.type_produit,
       denomination: it.denomination,
       numero_lot: it.numero_lot || null,
+      numero_paquet: it.numero_paquet || null,
       date_entree: it.date_entree || null,
       dlc: it.dlc || null,
       quantite: it.quantite,

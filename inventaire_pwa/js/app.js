@@ -353,13 +353,13 @@ function decoderQrDepuisImage(fichier) {
 
 /**
  * Widget de l'étape "qr" : capture une photo, tente de la décoder, et si
- * ça réussit, pré-remplit `wizardData.numero_lot` (uniquement si le bot a
- * bien une question "numero_lot" dans sa séquence).
+ * ça réussit, pré-remplit `wizardData.numero_paquet` (uniquement si le bot a
+ * bien une question "numero_paquet" dans sa séquence).
  *
  * Contrairement au widget photo, rien n'est conservé dans `wizardData[step.key]`
  * lui-même : cette étape n'a pas vocation à devenir un champ de l'item
  * final (voir openReview/collectReviewData, qui l'ignorent volontairement),
- * seul son EFFET DE BORD sur numero_lot compte. L'état transitoire (photo en
+ * seul son EFFET DE BORD sur numero_paquet compte. L'état transitoire (photo en
  * cours, valeur lue, erreur) est gardé sous une clé dédiée `wizardData`
  * préfixée par "_" pour bien signaler que ce n'est pas un vrai champ.
  */
@@ -392,9 +392,9 @@ function buildQrScanUI(step, onChange) {
 
       if (resultat.valeur) {
         wizardData[cleEtat] = { valeur: resultat.valeur, format: resultat.format };
-        const aChampLot = currentSteps().some((s) => s.key === "numero_lot");
+        const aChampLot = currentSteps().some((s) => s.key === "numero_paquet");
         if (aChampLot) {
-          wizardData.numero_lot = resultat.valeur;
+          wizardData.numero_paquet = resultat.valeur;
         }
       } else {
         wizardData[cleEtat] = { erreur: resultat.erreur };
@@ -441,10 +441,10 @@ function buildQrScanUI(step, onChange) {
     p.textContent = `✅ ${libelleFormat} lu : ${etat.valeur}`;
     wrapper.appendChild(p);
 
-    if (currentSteps().some((s) => s.key === "numero_lot")) {
+    if (currentSteps().some((s) => s.key === "numero_paquet")) {
       const note = document.createElement("p");
       note.className = "qr-note";
-      note.textContent = "→ Numéro de lot pré-rempli avec cette valeur (modifiable à cette étape du wizard).";
+      note.textContent = "→ Numéro de paquet pré-rempli avec cette valeur (modifiable à cette étape du wizard).";
       wrapper.appendChild(note);
     }
     wrapper.appendChild(actionButtons());
@@ -552,7 +552,7 @@ function openReview() {
 
   currentSteps().forEach((step) => {
     // Cette étape n'a pas de champ propre à récapituler : son seul effet
-    // (pré-remplir numero_lot) apparaît déjà dans le champ "Numéro de lot"
+    // (pré-remplir numero_paquet) apparaît déjà dans le champ "Numéro de lot"
     // ci-dessous, comme n'importe quelle valeur pré-remplie et modifiable.
     if (step.type === "qr") return;
 
@@ -705,7 +705,7 @@ async function renderLocalHistory() {
     if (items.length) {
       const table = document.createElement("table");
       table.innerHTML = `
-        <thead><tr><th>Photos</th><th>Dénomination</th><th>Lot</th><th>DLC</th><th>Qté</th></tr></thead>
+        <thead><tr><th>Photos</th><th>Dénomination</th><th>Lot</th><th>Paquet</th><th>DLC</th><th>Qté</th></tr></thead>
         <tbody></tbody>
       `;
       const tbody = table.querySelector("tbody");
@@ -714,7 +714,7 @@ async function renderLocalHistory() {
         const cell = (v) => (v ? v : '<span class="empty-val">non renseigné</span>');
         const thumb = (blob) => (blob ? `<img class="thumb" src="${URL.createObjectURL(blob)}">` : "");
         const photosCell = `${thumb(it.photo_item)}${thumb(it.photo_etiquette)}` || '<span class="empty-val">—</span>';
-        tr.innerHTML = `<td>${photosCell}</td><td>${cell(it.denomination)}</td><td>${cell(it.numero_lot)}</td><td>${cell(it.dlc)}</td><td>${cell(it.quantite)}</td>`;
+        tr.innerHTML = `<td>${photosCell}</td><td>${cell(it.denomination)}</td><td>${cell(it.numero_lot)}</td><td>${cell(it.numero_paquet)}</td><td>${cell(it.dlc)}</td><td>${cell(it.quantite)}</td>`;
         tbody.appendChild(tr);
       });
       box.appendChild(table);

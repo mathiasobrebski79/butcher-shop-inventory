@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS items (
     type_produit TEXT NOT NULL,
     denomination TEXT NOT NULL,
     numero_lot TEXT,
+    numero_paquet TEXT,
     date_entree TEXT,
     dlc TEXT,
     quantite TEXT NOT NULL,
@@ -82,14 +83,17 @@ def upsert_item(item: dict):
     with get_conn() as conn:
         conn.execute(
             """INSERT INTO items (id, inventaire_id, type_produit, denomination,
-                                   numero_lot, date_entree, dlc, quantite, commentaire, saisi_le,
+                                   numero_lot, numero_paquet, date_entree, dlc, quantite, 
+                                   commentaire, saisi_le,
                                    photo_item_path, photo_etiquette_path)
                VALUES (:id, :inventaire_id, :type_produit, :denomination,
-                        :numero_lot, :date_entree, :dlc, :quantite, :commentaire, :saisi_le,
+                        :numero_lot, :numero_paquet, :date_entree, :dlc, :quantite, 
+                        :commentaire, :saisi_le,
                         :photo_item_path, :photo_etiquette_path)
                ON CONFLICT(id) DO UPDATE SET
                  type_produit=excluded.type_produit, denomination=excluded.denomination,
-                 numero_lot=excluded.numero_lot, date_entree=excluded.date_entree,
+                 numero_lot=excluded.numero_lot, numero_paquet=excluded.numero_paquet,
+                 date_entree=excluded.date_entree,
                  dlc=excluded.dlc, quantite=excluded.quantite,
                  commentaire=excluded.commentaire, saisi_le=excluded.saisi_le,
                  -- une photo déjà reçue lors d'un envoi précédent n'est jamais effacée

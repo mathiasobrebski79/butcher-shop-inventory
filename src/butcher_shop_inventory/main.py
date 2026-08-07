@@ -73,6 +73,7 @@ class ItemSync(BaseModel):
     type_produit: str
     denomination: str
     numero_lot: Optional[str] = None
+    numero_paquet: Optional[str] = None
     date_entree: Optional[str] = None
     dlc: Optional[str] = None
     quantite: str
@@ -158,6 +159,7 @@ async def sync_inventaire(request: Request):
                 "type_produit": item.type_produit,
                 "denomination": item.denomination,
                 "numero_lot": item.numero_lot,
+                "numero_paquet": item.numero_paquet,
                 "date_entree": item.date_entree,
                 "dlc": item.dlc,
                 "quantite": item.quantite,
