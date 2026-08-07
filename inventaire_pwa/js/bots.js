@@ -11,6 +11,11 @@
  *   - "text"     : champ texte simple
  *   - "date"     : sélecteur de date
  *   - "textarea" : champ texte multi-lignes (commentaire)
+ *   - "photo"    : capture photo (caméra ou galerie), stockée en Blob
+ *   - "qr"       : capture photo + décodage QR code OU DataMatrix (via
+ *                  ZXing) ; ne produit pas de champ propre dans l'item
+ *                  final, pré-remplit seulement `numero_lot` si présent
+ *                  dans la séquence
  */
 
 const BOTS = [
@@ -29,6 +34,12 @@ const BOTS = [
         key: "photo_etiquette",
         question: "Photo de l'étiquette",
         type: "photo",
+        required: false,
+      },
+      {
+        key: "qr_lot",
+        question: "Scanner le code du numéro de lot (QR ou DataMatrix)",
+        type: "qr",
         required: false,
       },
       {

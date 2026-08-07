@@ -237,6 +237,230 @@ function buildPhotoCaptureUI(key, onChange) {
   return wrapper;
 }
 
+/**
+ * Décode un QR code OU un DataMatrix depuis une photo (File/Blob),
+ * entièrement en local (librairie `ZXing`, vendée dans js/lib/zxing.min.js
+ * — aucun appel réseau). Renvoie { valeur, format } ou { erreur }.
+ *
+ * Pourquoi les deux formats en même temps : les étiquettes utilisées ici
+ * peuvent porter soit un QR code, soit un DataMatrix (les deux se
+ * ressemblent visuellement mais sont des encodages différents) — plutôt
+ * que de faire deviner le format à l'opérateur, `MultiFormatReader`
+ * reconnaît automatiquement lequel des deux se trouve sur la photo.
+ *
+ * Principe : on dessine la photo dans un <canvas> caché pour en extraire
+ * les pixels bruts, c'est ce que ZXing sait analyser — il ne lit pas
+ * directement un fichier JPEG/PNG, seulement une grille de pixels déjà
+ * décodée.
+ */
+function tenterDecodageAResolution(img, tailleMax) {
+  const echelle = Math.min(1, tailleMax / Math.max(img.width, img.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(img.width * echelle);
+  canvas.height = Math.round(img.height * echelle);
+
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+  const luminanceSource = new ZXing.RGBLuminanceSource(
+    Int32Array.from({ length: imageData.width * imageData.height }, (_, i) => {
+      const r = imageData.data[i * 4], g = imageData.data[i * 4 + 1], b = imageData.data[i * 4 + 2];
+      return (r << 16) | (g << 8) | b;
+    }),
+    imageData.width,
+    imageData.height
+  );
+  const bitmap = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(luminanceSource));
+
+  const hints = new Map();
+  hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.DATA_MATRIX]);
+  hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+  const reader = new ZXing.MultiFormatReader();
+  reader.setHints(hints);
+
+  try {
+    const resultat = reader.decode(bitmap);
+    return { valeur: resultat.getText(), format: ZXing.BarcodeFormat[resultat.getBarcodeFormat()] };
+  } catch (err) {
+    return null; // NotFoundException/FormatException : rien trouvé à cette taille, pas une vraie erreur
+  }
+}
+
+function decoderQrDepuisImage(fichier) {
+  return new Promise((resolve) => {
+    let reglee = false;
+    const conclure = (val) => {
+      if (reglee) return; // évite un double resolve (ex: timeout + onload presque simultanés)
+      reglee = true;
+      resolve(val);
+    };
+
+    // Filet de sécurité : si rien ne s'est passé après 10s (photo énorme,
+    // format que le navigateur n'arrive pas à décoder, etc.), on conclut en
+    // erreur plutôt que de laisser le wizard bloqué indéfiniment sur
+    // "Lecture en cours…".
+    const delaiMax = setTimeout(() => {
+      conclure({ erreur: "Le décodage a pris trop de temps. Réessaie avec une photo plus nette ou mieux cadrée." });
+    }, 10000);
+
+    const url = URL.createObjectURL(fichier);
+    const img = new Image();
+
+    img.onload = () => {
+      try {
+        // Plusieurs tentatives, résolution croissante : la 1ère (rapide)
+        // suffit dans la majorité des cas ; le DataMatrix en particulier se
+        // décode nettement mieux sur une photo bien cadrée (juste le code,
+        // pas toute l'étiquette) qu'en résolution réduite avec du bruit
+        // visuel autour — retenter plus grand aide sur les cas limites.
+        let resultat = null;
+        for (const taille of [900, 1600, 2600]) {
+          resultat = tenterDecodageAResolution(img, taille);
+          if (resultat) break;
+        }
+
+        URL.revokeObjectURL(url);
+        clearTimeout(delaiMax);
+
+        if (resultat) {
+          conclure(resultat);
+        } else {
+          conclure({ erreur: "Aucun QR code ou DataMatrix détecté sur cette photo." });
+        }
+      } catch (err) {
+        // Sans ce try/catch, une exception ici (ex: format d'image que le
+        // canvas n'arrive pas à traiter) ne serait JAMAIS rattrapée : la
+        // promesse ne se résoudrait jamais, et le wizard resterait bloqué
+        // sur "Lecture en cours…" indéfiniment — exactement un bug rapporté
+        // il y a quelques tours (pour une autre cause à l'époque, mais le
+        // même filet de sécurité s'applique).
+        URL.revokeObjectURL(url);
+        clearTimeout(delaiMax);
+        conclure({ erreur: "Erreur pendant le décodage : " + err.message });
+      }
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      clearTimeout(delaiMax);
+      conclure({ erreur: "Impossible de lire cette image (format non supporté par le navigateur ?)." });
+    };
+
+    img.src = url;
+  });
+}
+
+/**
+ * Widget de l'étape "qr" : capture une photo, tente de la décoder, et si
+ * ça réussit, pré-remplit `wizardData.numero_lot` (uniquement si le bot a
+ * bien une question "numero_lot" dans sa séquence).
+ *
+ * Contrairement au widget photo, rien n'est conservé dans `wizardData[step.key]`
+ * lui-même : cette étape n'a pas vocation à devenir un champ de l'item
+ * final (voir openReview/collectReviewData, qui l'ignorent volontairement),
+ * seul son EFFET DE BORD sur numero_lot compte. L'état transitoire (photo en
+ * cours, valeur lue, erreur) est gardé sous une clé dédiée `wizardData`
+ * préfixée par "_" pour bien signaler que ce n'est pas un vrai champ.
+ */
+function buildQrScanUI(step, onChange) {
+  const key = step.key;
+  const cleEtat = "_qrEtat_" + key;
+  const etat = wizardData[cleEtat] || {};
+
+  const wrapper = document.createElement("div");
+  wrapper.className = "photo-step";
+
+  function fileInput(useCapture, onPicked) {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    if (useCapture) input.capture = "environment";
+    input.style.display = "none";
+    input.addEventListener("change", () => {
+      if (input.files && input.files[0]) onPicked(input.files[0]);
+    });
+    return input;
+  }
+
+  async function traiterPhoto(fichier) {
+    wizardData[cleEtat] = { enCours: true };
+    onChange();
+
+    try {
+      const resultat = await decoderQrDepuisImage(fichier);
+
+      if (resultat.valeur) {
+        wizardData[cleEtat] = { valeur: resultat.valeur, format: resultat.format };
+        const aChampLot = currentSteps().some((s) => s.key === "numero_lot");
+        if (aChampLot) {
+          wizardData.numero_lot = resultat.valeur;
+        }
+      } else {
+        wizardData[cleEtat] = { erreur: resultat.erreur };
+      }
+    } catch (err) {
+      // Filet de sécurité supplémentaire : même si decoderQrDepuisImage
+      // devait un jour lever une exception plutôt que résoudre proprement,
+      // on ne reste jamais bloqué sur "Lecture en cours…".
+      console.error(err);
+      wizardData[cleEtat] = { erreur: "Erreur inattendue : " + err.message };
+    }
+    onChange();
+  }
+
+  function actionButtons() {
+    const row = document.createElement("div");
+    row.className = "photo-actions";
+
+    const camLabel = document.createElement("label");
+    camLabel.className = "btn btn-secondary photo-inline-btn";
+    camLabel.textContent = etat.valeur ? "🔁 Scanner à nouveau" : "📷 Scanner le code";
+    camLabel.appendChild(fileInput(true, traiterPhoto));
+    row.appendChild(camLabel);
+
+    if (!etat.valeur) {
+      const galleryLabel = document.createElement("label");
+      galleryLabel.className = "btn btn-secondary photo-inline-btn";
+      galleryLabel.textContent = "🖼️ Depuis la galerie";
+      galleryLabel.appendChild(fileInput(false, traiterPhoto));
+      row.appendChild(galleryLabel);
+    }
+    return row;
+  }
+
+  if (etat.enCours) {
+    const p = document.createElement("p");
+    p.className = "qr-status";
+    p.textContent = "Lecture du code en cours…";
+    wrapper.appendChild(p);
+  } else if (etat.valeur) {
+    const p = document.createElement("p");
+    p.className = "qr-status qr-status-ok";
+    const libelleFormat = { QR_CODE: "QR code", DATA_MATRIX: "DataMatrix" }[etat.format] || "Code";
+    p.textContent = `✅ ${libelleFormat} lu : ${etat.valeur}`;
+    wrapper.appendChild(p);
+
+    if (currentSteps().some((s) => s.key === "numero_lot")) {
+      const note = document.createElement("p");
+      note.className = "qr-note";
+      note.textContent = "→ Numéro de lot pré-rempli avec cette valeur (modifiable à cette étape du wizard).";
+      wrapper.appendChild(note);
+    }
+    wrapper.appendChild(actionButtons());
+  } else {
+    if (etat.erreur) {
+      const p = document.createElement("p");
+      p.className = "qr-status qr-status-warn";
+      p.textContent = "⚠️ " + etat.erreur;
+      wrapper.appendChild(p);
+    }
+    wrapper.appendChild(actionButtons());
+  }
+
+  return wrapper;
+}
+
 function renderStep() {
   renderTracker();
   const step = currentSteps()[wizardStep];
@@ -271,6 +495,8 @@ function renderStep() {
     card.appendChild(grid);
   } else if (step.type === "photo") {
     card.appendChild(buildPhotoCaptureUI(step.key, renderStep));
+  } else if (step.type === "qr") {
+    card.appendChild(buildQrScanUI(step, renderStep));
   } else if (step.type === "textarea") {
     const ta = document.createElement("textarea");
     ta.rows = 4;
@@ -325,6 +551,11 @@ function openReview() {
   container.innerHTML = "";
 
   currentSteps().forEach((step) => {
+    // Cette étape n'a pas de champ propre à récapituler : son seul effet
+    // (pré-remplir numero_lot) apparaît déjà dans le champ "Numéro de lot"
+    // ci-dessous, comme n'importe quelle valeur pré-remplie et modifiable.
+    if (step.type === "qr") return;
+
     const field = document.createElement("div");
     field.className = "field";
 
@@ -381,6 +612,7 @@ function openReview() {
 function collectReviewData() {
   const data = {};
   currentSteps().forEach((step) => {
+    if (step.type === "qr") return; // aucun champ propre à collecter (voir openReview)
     if (step.type === "photo") {
       data[step.key] = wizardData[step.key] || null; // déjà à jour, tenu par buildPhotoCaptureUI
       return;

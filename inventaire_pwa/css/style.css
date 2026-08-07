@@ -118,3 +118,9 @@ input:focus, textarea:focus, button:focus-visible{ outline:2.5px solid var(--acc
 .sync-status{ margin-top:12px; padding:10px 12px; border-radius:10px; font-size:13px; }
 .sync-status.ok{ background:var(--accent-bg); color:var(--accent-ink); }
 .sync-status.warn{ background:#FBE7E7; color:#7A2323; }
+
+/* ---- Scan QR code (numéro de lot) ---- */
+.qr-status{ font-size:15px; font-weight:600; text-align:center; margin:0 0 6px; }
+.qr-status-ok{ color: var(--accent-ink); }
+.qr-status-warn{ color:#8A5A12; }
+.qr-note{ font-size:12.5px; color: var(--ink-soft); text-align:center; margin:0 0 14px; }
