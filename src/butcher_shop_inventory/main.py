@@ -70,14 +70,19 @@ app.mount("/photos", StaticFiles(directory=PHOTOS_DIR), name="photos")
 
 class ItemSync(BaseModel):
     id: str
-    type_produit: str
     denomination: str
+    quantite: str
+    saisiLe: str
+    # Champs propres à certains bots seulement (ex: type_produit/numero_lot
+    # pour les chambres froides, localisation pour les consommables) — tous
+    # facultatifs, absents/null pour les bots qui n'ont pas la question
+    # correspondante dans leur séquence.
+    type_produit: Optional[str] = None
     numero_lot: Optional[str] = None
     date_entree: Optional[str] = None
     dlc: Optional[str] = None
-    quantite: str
+    localisation: Optional[str] = None
     commentaire: Optional[str] = None
-    saisiLe: str
 
 
 class InventaireSync(BaseModel):
@@ -160,6 +165,7 @@ async def sync_inventaire(request: Request):
                 "numero_lot": item.numero_lot,
                 "date_entree": item.date_entree,
                 "dlc": item.dlc,
+                "localisation": item.localisation,
                 "quantite": item.quantite,
                 "commentaire": item.commentaire,
                 "saisi_le": item.saisiLe,
@@ -179,6 +185,11 @@ async def sync_inventaire(request: Request):
 
 
 # --- Endpoints de consultation (vérification rapide, dashboard complet à venir) --
+
+@app.get("/api/bots")
+def get_bots_presents():
+    return db.list_bots_presents()
+
 
 @app.get("/api/inventaires")
 def get_inventaires():

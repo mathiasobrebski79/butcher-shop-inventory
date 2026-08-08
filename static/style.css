@@ -211,3 +211,11 @@ tr.row-dlc-today td{ background:#F8D7DA; color:#7A2323; font-weight:650; }
 tr.row-dlc-tomorrow td{ background:#FFE8CC; color:#7A4A04; font-weight:650; }
 
 .thumb{ width:36px; height:36px; object-fit:cover; border-radius:6px; margin-right:4px; vertical-align:middle; border:1px solid var(--line); }
+
+/* ---- Onglets de filtrage par bot ---- */
+.bot-tabs{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+.bot-tab{
+  padding:8px 16px; border-radius:20px; border:1.5px solid var(--line);
+  background:#fff; color: var(--ink-soft); font-size:13px; font-weight:600; cursor:pointer;
+}
+.bot-tab.active{ background: var(--accent); border-color: var(--accent); color:#fff; }

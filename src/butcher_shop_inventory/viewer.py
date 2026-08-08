@@ -38,11 +38,27 @@ def index():
     return FileResponse(ROOT_DIR / "static" / "viewer.html")
 
 
+@app.get("/api/bots")
+def get_bots_presents():
+    return db.list_bots_presents()
+
+
 @app.get("/api/items")
-def get_items(last_only: bool = Query(False, description="Ne renvoyer que le dernier inventaire")):
+def get_items(
+    last_only: bool = Query(False, description="Ne renvoyer que le dernier inventaire"),
+    bot_id: str | None = Query(None, description="Ne renvoyer que les items de ce bot"),
+):
     if last_only:
         dernier = db.get_last_inventaire()
         if dernier is None:
             return []
+        # Si un bot précis est demandé mais que le tout dernier inventaire
+        # n'est pas de ce bot, on prend plutôt le dernier inventaire DE CE BOT.
+        if bot_id and dernier.get("bot_id") != bot_id:
+            items_du_bot = db.list_all_items(bot_id=bot_id)
+            if not items_du_bot:
+                return []
+            dernier_id = items_du_bot[0]["inventaire_id"]
+            return [it for it in items_du_bot if it["inventaire_id"] == dernier_id]
         return db.list_items(dernier["id"])
-    return db.list_all_items()
+    return db.list_all_items(bot_id=bot_id)

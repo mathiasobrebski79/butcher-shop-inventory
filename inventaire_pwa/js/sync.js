@@ -56,6 +56,16 @@ function clesDesStepsPhoto(botId) {
  *     grâce à cette convention de nommage.
  * Lève une erreur si le serveur refuse l'envoi.
  */
+// Steps "texte" (tout sauf les photos, qui partent à part en fichiers) du
+// bot concerné : construit dynamiquement la liste des champs à envoyer,
+// plutôt que de coder en dur des noms de champs qui ne conviendraient qu'à
+// un seul bot (ex: "localisation" n'existe que pour le bot consommables).
+function clesDesChampsTexte(botId) {
+  const bot = BOTS.find((b) => b.id === botId);
+  if (!bot) return [];
+  return bot.steps.filter((s) => s.type !== "photo").map((s) => s.key);
+}
+
 async function envoyerInventaire(inventaire) {
   const url = getServerUrl();
   if (!url) {
@@ -64,6 +74,7 @@ async function envoyerInventaire(inventaire) {
 
   const items = await listerItemsDeInventaire(inventaire.id); // db.js
   const clesPhoto = clesDesStepsPhoto(inventaire.botId);
+  const clesChamps = clesDesChampsTexte(inventaire.botId);
 
   const payload = {
     inventaire: {
@@ -74,18 +85,15 @@ async function envoyerInventaire(inventaire) {
       clotureLe: inventaire.clotureLe,
     },
     // Uniquement les champs texte ici — les photos partent à part, en
-    // fichiers, juste en dessous.
-    items: items.map((it) => ({
-      id: it.id,
-      type_produit: it.type_produit,
-      denomination: it.denomination,
-      numero_lot: it.numero_lot || null,
-      date_entree: it.date_entree || null,
-      dlc: it.dlc || null,
-      quantite: it.quantite,
-      commentaire: it.commentaire || null,
-      saisiLe: it.saisiLe,
-    })),
+    // fichiers, juste en dessous. La liste des champs dépend du bot
+    // (chaque bot a ses propres questions, voir bots.js).
+    items: items.map((it) => {
+      const champs = { id: it.id, saisiLe: it.saisiLe };
+      clesChamps.forEach((cle) => {
+        champs[cle] = it[cle] ?? null;
+      });
+      return champs;
+    }),
   };
 
   const form = new FormData();

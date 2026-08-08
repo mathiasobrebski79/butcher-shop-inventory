@@ -30,11 +30,16 @@ CREATE TABLE IF NOT EXISTS inventaires (
 CREATE TABLE IF NOT EXISTS items (
     id TEXT PRIMARY KEY,
     inventaire_id TEXT NOT NULL REFERENCES inventaires(id),
-    type_produit TEXT NOT NULL,
+    -- type_produit et numero_lot/date_entree/dlc sont propres aux bots
+    -- "chambre froide" ; localisation est propre au bot "consommables".
+    -- Seuls denomination/quantite/saisi_le sont communs à tous les bots
+    -- (voir bots.js côté PWA) — le reste est facultatif en base.
+    type_produit TEXT,
     denomination TEXT NOT NULL,
     numero_lot TEXT,
     date_entree TEXT,
     dlc TEXT,
+    localisation TEXT,
     quantite TEXT NOT NULL,
     commentaire TEXT,
     saisi_le TEXT NOT NULL,
@@ -44,6 +49,15 @@ CREATE TABLE IF NOT EXISTS items (
 
 CREATE INDEX IF NOT EXISTS idx_items_inventaire ON items(inventaire_id);
 """
+
+# ATTENTION MIGRATION : ce SCHEMA n'est appliqué que via "CREATE TABLE IF
+# NOT EXISTS" — si tu as déjà une base inventaire.db créée avec l'ancien
+# schéma (type_produit NOT NULL, pas de colonne localisation), il faut
+# soit la supprimer (perte des données de test), soit migrer à la main :
+#   ALTER TABLE items ADD COLUMN localisation TEXT;
+# (SQLite ne permet pas de retirer une contrainte NOT NULL directement sur
+# une colonne existante ; en pratique, pour une base de test, le plus
+# simple reste de supprimer le fichier .db et relancer le serveur.)
 
 
 @contextmanager
@@ -77,20 +91,31 @@ def upsert_inventaire(inventaire: dict, recu_le: str):
 
 def upsert_item(item: dict):
     # Valeurs par défaut à None si l'appelant ne les fournit pas (ex: items
-    # sans photo, ou anciens appels écrits avant l'ajout de ces colonnes).
-    item = {"photo_item_path": None, "photo_etiquette_path": None, **item}
+    # sans photo/localisation/type_produit selon le bot d'origine, ou
+    # anciens appels écrits avant l'ajout de ces colonnes).
+    item = {
+        "type_produit": None,
+        "numero_lot": None,
+        "date_entree": None,
+        "dlc": None,
+        "localisation": None,
+        "commentaire": None,
+        "photo_item_path": None,
+        "photo_etiquette_path": None,
+        **item,
+    }
     with get_conn() as conn:
         conn.execute(
             """INSERT INTO items (id, inventaire_id, type_produit, denomination,
-                                   numero_lot, date_entree, dlc, quantite, commentaire, saisi_le,
+                                   numero_lot, date_entree, dlc, localisation, quantite, commentaire, saisi_le,
                                    photo_item_path, photo_etiquette_path)
                VALUES (:id, :inventaire_id, :type_produit, :denomination,
-                        :numero_lot, :date_entree, :dlc, :quantite, :commentaire, :saisi_le,
+                        :numero_lot, :date_entree, :dlc, :localisation, :quantite, :commentaire, :saisi_le,
                         :photo_item_path, :photo_etiquette_path)
                ON CONFLICT(id) DO UPDATE SET
                  type_produit=excluded.type_produit, denomination=excluded.denomination,
                  numero_lot=excluded.numero_lot, date_entree=excluded.date_entree,
-                 dlc=excluded.dlc, quantite=excluded.quantite,
+                 dlc=excluded.dlc, localisation=excluded.localisation, quantite=excluded.quantite,
                  commentaire=excluded.commentaire, saisi_le=excluded.saisi_le,
                  -- une photo déjà reçue lors d'un envoi précédent n'est jamais effacée
                  -- par un ré-envoi qui n'en fournirait pas (ex: retry partiel) :
@@ -113,7 +138,7 @@ def list_inventaires():
 def list_items(inventaire_id: str):
     with get_conn() as conn:
         rows = conn.execute(
-            """SELECT it.*, i.recu_le
+            """SELECT it.*, i.recu_le, i.bot_id
                FROM items it JOIN inventaires i ON i.id = it.inventaire_id
                WHERE it.inventaire_id = ? ORDER BY it.saisi_le""",
             (inventaire_id,),
@@ -121,18 +146,39 @@ def list_items(inventaire_id: str):
         return [dict(r) for r in rows]
 
 
-def list_all_items(limit: int = 1_000_000):
-    """Tous les items, toutes inventaires confondus — le plus récent en premier.
-    Inclut `recu_le` (heure de réception côté serveur, via l'inventaire
-    parent) en plus de `saisi_le` (heure de saisie côté téléphone)."""
+def list_all_items(limit: int = 1_000_000, bot_id: str | None = None):
+    """Tous les items, toutes inventaires confondus (ou d'un seul bot si
+    `bot_id` est précisé) — le plus récent en premier. Inclut `recu_le`
+    (heure de réception serveur) et `bot_id` (via l'inventaire parent) en
+    plus de `saisi_le` (heure de saisie côté téléphone)."""
+    with get_conn() as conn:
+        if bot_id:
+            rows = conn.execute(
+                """SELECT it.*, i.recu_le, i.bot_id
+                   FROM items it JOIN inventaires i ON i.id = it.inventaire_id
+                   WHERE i.bot_id = ?
+                   ORDER BY it.saisi_le DESC LIMIT ?""",
+                (bot_id, limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """SELECT it.*, i.recu_le, i.bot_id
+                   FROM items it JOIN inventaires i ON i.id = it.inventaire_id
+                   ORDER BY it.saisi_le DESC LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def list_bots_presents():
+    """Liste des bot_id ayant au moins un inventaire en base — utilisé par
+    le viewer pour savoir quels onglets afficher, sans avoir à connaître
+    à l'avance la liste des bots existants."""
     with get_conn() as conn:
         rows = conn.execute(
-            """SELECT it.*, i.recu_le
-               FROM items it JOIN inventaires i ON i.id = it.inventaire_id
-               ORDER BY it.saisi_le DESC LIMIT ?""",
-            (limit,),
+            "SELECT DISTINCT bot_id FROM inventaires ORDER BY bot_id"
         ).fetchall()
-        return [dict(r) for r in rows]
+        return [r["bot_id"] for r in rows]
 
 
 def get_last_inventaire():

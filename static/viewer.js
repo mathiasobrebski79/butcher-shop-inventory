@@ -2,6 +2,46 @@
   const tbody = document.querySelector("#dashboard-table tbody");
   const toggle = document.querySelector("#toggle-last-inventaire");
   const inventaireInfo = document.querySelector("#inventaire-info");
+  const botTabs = document.querySelector("#bot-tabs");
+
+  // Libellés lisibles pour les bots connus — si un nouveau bot apparaît en
+  // base sans être listé ici, son id brut s'affiche tel quel (dégradation
+  // sans casser : pas besoin de modifier le viewer à chaque nouveau bot
+  // pour qu'il reste utilisable, juste pour qu'il soit joliment nommé).
+  const LIBELLES_BOTS = {
+    chambre_froide: "Grande chambre froide",
+    petite_chambre_froide: "Petite chambre froide",
+    consommables: "Consommables labo",
+  };
+
+  let botSelectionne = null; // null = "Tous"
+
+  async function renderBotTabs() {
+    let bots = [];
+    try {
+      bots = await (await fetch("/api/bots")).json();
+    } catch (e) {
+      return; // pas bloquant : le tableau s'affiche quand même, juste sans onglets
+    }
+
+    botTabs.innerHTML = "";
+
+    const tousBtn = document.createElement("button");
+    tousBtn.type = "button";
+    tousBtn.className = "bot-tab" + (botSelectionne === null ? " active" : "");
+    tousBtn.textContent = "Tous";
+    tousBtn.addEventListener("click", () => { botSelectionne = null; renderBotTabs(); load(); });
+    botTabs.appendChild(tousBtn);
+
+    bots.forEach((botId) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "bot-tab" + (botSelectionne === botId ? " active" : "");
+      btn.textContent = LIBELLES_BOTS[botId] || botId;
+      btn.addEventListener("click", () => { botSelectionne = botId; renderBotTabs(); load(); });
+      botTabs.appendChild(btn);
+    });
+  }
 
   function localDateStr(offsetDays = 0) {
     const d = new Date();
@@ -71,7 +111,7 @@
     tbody.innerHTML = "";
 
     if (!items.length) {
-      tbody.innerHTML = "<tr><td colspan='11'>Aucun enregistrement.</td></tr>";
+      tbody.innerHTML = "<tr><td colspan='12'>Aucun enregistrement.</td></tr>";
       inventaireInfo.hidden = true;
       return;
     }
@@ -106,6 +146,7 @@
       tr.appendChild(cell(it.numero_lot));
       tr.appendChild(cell(it.date_entree));
       tr.appendChild(cell(it.dlc));
+      tr.appendChild(cell(it.localisation));
       tr.appendChild(cell(it.quantite));
       tr.appendChild(cell(it.commentaire));
       tr.appendChild(cellPhotos(it));
@@ -116,15 +157,18 @@
   async function load() {
     const lastOnly = toggle.checked;
     try {
-      const res = await fetch("/api/items?last_only=" + (lastOnly ? "true" : "false"));
+      const params = new URLSearchParams({ last_only: lastOnly ? "true" : "false" });
+      if (botSelectionne) params.set("bot_id", botSelectionne);
+      const res = await fetch("/api/items?" + params.toString());
       const items = await res.json();
       render(items, lastOnly);
     } catch (e) {
-      tbody.innerHTML = "<tr><td colspan='11'>Erreur de chargement.</td></tr>";
+      tbody.innerHTML = "<tr><td colspan='12'>Erreur de chargement.</td></tr>";
     }
   }
 
   toggle.addEventListener("change", load);
+  renderBotTabs();
   load();
-  setInterval(load, 30000); // rafraîchissement automatique toutes les 30s
+  setInterval(() => { renderBotTabs(); load(); }, 30000); // rafraîchissement automatique toutes les 30s
 })();
